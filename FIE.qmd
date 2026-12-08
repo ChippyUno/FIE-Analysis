@@ -1,0 +1,164 @@
+---
+title: "FIE"
+author: "James Chen"
+format:
+  html:
+    toc: true
+    toc-location: left
+    self-contained: true
+jupyter: python3
+---
+
+
+```{python}
+import requests
+from bs4 import BeautifulSoup
+import pandas as pd
+import time
+import re
+from urllib.parse import urljoin
+import matplotlib.pyplot as plt
+import seaborn as sns
+```
+
+```{python}
+#| eval: false
+results = []
+
+weapons = {'F': 'Foil', 'E': 'Epee', 'S': 'Sabre'}
+genders = {'M': 'Men', 'F': 'Women'}
+
+for weapon in weapons:
+    for gender in genders:
+
+        url = f"https://fie.org/athletes/detailed-ranking?category=S&gender={gender}&season=2026&type=I&weapon={weapon}"
+
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, 'html.parser')
+
+        rows = soup.find('table').find_all('tr')
+
+        for row in rows:
+            cols = row.find_all('td')
+
+            if len(cols) >= 3:
+                rank = cols[0].get_text(strip=True)
+
+                if rank.isdigit() and int(rank) <= 32:
+                    results.append({
+                        'Rank': int(rank),
+                        'Name': cols[1].get_text(strip=True),
+                        'Country': cols[2].get_text(strip=True),
+                        'Weapon': weapons[weapon],
+                        'Gender': genders[gender],
+                        'Points': float(cols[-1].get_text(strip=True))
+                    })
+
+        time.sleep(2)
+
+df = pd.DataFrame(results)
+df.head()
+
+profiles = {}
+
+for weapon in weapons:
+    for gender in genders:
+        for page in [1, 2]:
+
+            url = f"https://fie.org/athletes?category=S&gender={gender}&season=2026&type=I&weapon={weapon}&page={page}"
+
+            response = requests.get(url, timeout=30)
+            response.raise_for_status()
+            soup = BeautifulSoup(response.text, 'html.parser')
+
+            for link in soup.find_all('a', href=True):
+                if re.search(r'/athletes/\d+/?$', link['href']):
+                    name = link.get_text(" ", strip=True)
+
+                    if name:
+                        profiles[name] = urljoin(url, link['href'])
+
+            time.sleep(2)
+
+df['Profile_URL'] = df['Name'].map(profiles)
+df.head()
+
+ages = []
+
+for url in df['Profile_URL']:
+
+    if pd.isna(url):
+        ages.append(None)
+        continue
+
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    soup = BeautifulSoup(response.text, 'html.parser')
+
+    text = soup.get_text(" ", strip=True)
+    age = re.search(r'Age\s*:\s*(\d+)', text)
+
+    ages.append(int(age.group(1)) if age else None)
+
+    time.sleep(2)
+
+df['Age'] = ages
+
+df.head()
+
+df.to_csv('fie_rankings_2026.csv', index=False)
+```
+
+```{python}
+df = pd.read_csv('fie_rankings_2026.csv')
+df.head()
+
+country_counts = df['Country'].value_counts().reset_index()
+country_counts.columns = ['Country', 'Count']
+country_counts
+```
+
+```{python}
+points_comparison = df[df['Rank'].isin([1, 16])]
+
+points_comparison = points_comparison.pivot(
+    index=['Weapon', 'Gender'],
+    columns='Rank',
+    values='Points'
+).reset_index()
+
+points_comparison.columns = ['Weapon', 'Gender', 'Rank_1', 'Rank_16']
+points_comparison
+```
+
+```{python}
+country_weapon = pd.crosstab(
+    df['Country'],
+    [df['Weapon'], df['Gender']]
+)
+
+country_weapon['Total'] = country_weapon.sum(axis=1)
+
+top6 = country_weapon.sort_values(
+    'Total', ascending=False
+).head(6).drop(columns='Total')
+
+plt.figure(figsize=(10, 5))
+sns.heatmap(top6, annot=True, cmap='Blues', fmt='d')
+
+plt.title('Top 6 Countries Across Fencing Disciplines')
+plt.show()
+```
+
+```{python}
+age_points = df.groupby('Age')['Points'].mean().reset_index()
+
+plt.figure(figsize=(10, 5))
+plt.scatter(age_points['Age'], age_points['Points'])
+plt.title('Average Ranking Points by Age')
+plt.xlabel('Age')
+plt.ylabel('Average Ranking Points')
+plt.show()
+```
+
