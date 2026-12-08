@@ -88,24 +88,8 @@ Run the four analysis sections to generate the tables and visualizations.
 
 There is no need to scrape the FIE website again unless the dataset needs to be updated.
 
-## Limitations
-
-- The dataset only includes top-32 fencers and does not represent the entire fencing population.
-- Some athlete profiles may contain missing information.
-- Athlete ages reflect the information available at the time of data collection.
-- Ranking point differences alone do not determine the competitiveness of a discipline.
-- The relationship between age and ranking points does not necessarily indicate an athlete's career peak.
 
 ## Data Source
 
 - International Fencing Federation (FIE): https://fie.org/
 
-## Author
-
-**James Chen**
-
-University of Notre Dame
-
-Master of Science in Business Analytics
-
-Unstructured Data Analytics – Final Project
